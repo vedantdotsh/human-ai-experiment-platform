@@ -64,14 +64,14 @@ function PlaySession({
 }
 
 function PlayerFlow() {
-  const [code, setCode] = useState<string | null>(() => readInviteCodeFromUrl());
-  const [inSession, setInSession] = useState<boolean>(
-    () => Boolean(readInviteCodeFromUrl() || readToken()),
-  );
+  const [session, setSession] = useState<{ code: string | null } | null>(() => {
+    const code = readInviteCodeFromUrl();
+    // A saved seat can resume without an invite in the URL.
+    return code || readToken() ? { code } : null;
+  });
 
   const handleJoin = (enteredCode: string) => {
-    setCode(enteredCode);
-    setInSession(true);
+    setSession({ code: enteredCode });
   };
 
   const handleBackToHome = () => {
@@ -82,11 +82,10 @@ function PlayerFlow() {
     clearToken();
     clearRoomCode();
     clearInviteCodeFromUrl();
-    setCode(null);
-    setInSession(false);
+    setSession(null);
   };
 
-  if (!inSession) {
+  if (!session) {
     return (
       <div className="app-shell is-centered">
         <main className="stage" aria-live="polite">
@@ -96,7 +95,7 @@ function PlayerFlow() {
     );
   }
 
-  return <PlaySession code={code} onBackToHome={handleBackToHome} />;
+  return <PlaySession code={session.code} onBackToHome={handleBackToHome} />;
 }
 
 export function App() {
@@ -109,7 +108,7 @@ export function App() {
   }, []);
 
   if (isAdminHash(hash)) {
-    return <AdminApp />;
+    return <AdminApp hash={hash} />;
   }
 
   return <PlayerFlow />;

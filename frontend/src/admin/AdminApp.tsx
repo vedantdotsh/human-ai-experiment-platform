@@ -8,15 +8,12 @@ import { RunPage } from "./RunPage";
 import { SettingsPage } from "./SettingsPage";
 import "./admin.css";
 
-export function AdminApp(): JSX.Element {
+export function AdminApp({ hash }: { hash: string }): JSX.Element {
   const [token, setToken] = useState(getToken);
-  const [hash, setHash] = useState(() => window.location.hash);
   useEffect(() => {
     const auth = () => setToken(getToken());
-    const route = () => setHash(window.location.hash);
     window.addEventListener(AUTH_CHANGED, auth);
-    window.addEventListener("hashchange", route);
-    return () => { window.removeEventListener(AUTH_CHANGED, auth); window.removeEventListener("hashchange", route); };
+    return () => window.removeEventListener(AUTH_CHANGED, auth);
   }, []);
   const route = /^#\/admin\/(rooms|runs)\/([^/?#]+)\/?$/.exec(hash);
   return <div className="admin-shell">
