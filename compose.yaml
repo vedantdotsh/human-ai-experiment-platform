@@ -20,6 +20,11 @@ services:
       CONFIG_PATH: /srv/config.yml
       # Read from the git-ignored .env next to this file; empty means scripted AI only.
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     volumes:
       - ./config.yml:/srv/config.yml:ro
     depends_on:

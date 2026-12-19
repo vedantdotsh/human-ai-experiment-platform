@@ -1,5 +1,5 @@
-# Experiment condition and timings. Read once at backend startup.
-# Allowed human/AI mixes: 2 humans + 1 AI (default), 3 humans + 0 AI, 1 human + 2 AI.
+# Defaults for new rooms and shared run settings. Read once at backend startup.
+# Rooms allow 1-10 humans, 0-10 AI, and at least 3 seats in total.
 # After editing, recreate the backend so it re-reads the file:
 #   docker compose up -d --force-recreate backend
 humans: 2
@@ -16,5 +16,24 @@ waiting_grace_seconds: 5
 allow_self_vote: false
 # AI players: model used when MISTRAL_API_KEY is set, and how long one call may take
 # before the scripted fallback is used. Never sent to browsers.
-ai_model: mistral-small-latest
-ai_call_timeout_seconds: 8
+ai_model: mistralai/mistral-small-3.2-24b-instruct
+# Models an admin can pick per room. A model is offered only when its provider's key is set
+# in the environment: mistral MISTRAL_API_KEY, openai OPENAI_API_KEY, anthropic
+# ANTHROPIC_API_KEY, gemini GEMINI_API_KEY, openrouter OPENROUTER_API_KEY. Add a line to offer another model.
+ai_models:
+  - {id: mistral-small-latest, label: Mistral Small, provider: mistral}
+  - {id: mistral-medium-latest, label: Mistral Medium, provider: mistral}
+  - {id: mistral-large-latest, label: Mistral Large, provider: mistral}
+  - {id: mistralai/mistral-small-3.2-24b-instruct, label: Mistral Small (OpenRouter), provider: openrouter}
+  - {id: google/gemini-4-neon, label: Gemini 4 Neon (OpenRouter), provider: openrouter}
+ai_call_timeout_seconds: 12
+# Suggested bot defaults for new rooms; every run freezes its room's settings.
+# These settings and custom_instruction stay on the backend/admin API only.
+bot:
+  talkativeness: normal
+  tone: casual
+  message_length: short
+  reply_speed: normal
+  typos: false
+  stance: neutral
+  custom_instruction: ""  # Model path only, at most 300 characters.

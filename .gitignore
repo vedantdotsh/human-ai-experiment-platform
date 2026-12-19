@@ -2,5 +2,6 @@ node_modules
 dist
 __pycache__
 .env
+.env.prod
 *.tsbuildinfo
 ui-prototypes/

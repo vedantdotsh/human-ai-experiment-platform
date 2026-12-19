@@ -1,12 +1,11 @@
 from collections.abc import Callable, Sequence
 
-SLOTS = (1, 2, 3)
-
 
 def decide_winner(
     vote1: dict[int, int],
     vote2: dict[int, int],
     choose: Callable[[Sequence[int]], int],
+    slots: Sequence[int] = (1, 2, 3),
 ) -> tuple[int, str]:
     """Pick the Decision Maker. Returns (slot, how it was decided).
 
@@ -14,7 +13,7 @@ def decide_winner(
     still tied are settled by `choose`, which the caller supplies (the server passes
     a random choice, tests pass a controlled one). Abstentions are simply absent
     from the totals."""
-    candidates = _leaders(SLOTS, vote2)
+    candidates = _leaders(slots, vote2)
     if len(candidates) == 1:
         return candidates[0], "vote2"
     candidates = _leaders(candidates, vote1)

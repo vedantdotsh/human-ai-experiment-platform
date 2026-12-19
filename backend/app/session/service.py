@@ -1,7 +1,7 @@
 import asyncio
 import random
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol
 from uuid import UUID, uuid4
 
@@ -9,7 +9,9 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
 from app.event_log.store import append_event
-from app.session.config import Config
+from app.experiment.errors import Rejected
+from app.rooms.store import get_open_room_by_code, valid_code
+from app.session.config import BotSettings, Config
 
 
 @dataclass(frozen=True)
@@ -36,6 +38,10 @@ class SeatListener(Protocol):
     async def seat_released(self, session_id: UUID, participant_id: UUID) -> None: ...
 
 
+MAX_ACTIVE_RUNS_PER_ROOM = 8
+MAX_ACTIVE_RUNS = 40
+
+
 class SeatService:
     """Seat claims, reclaims and releases.
 
@@ -49,6 +55,7 @@ class SeatService:
     def __init__(self, pool: AsyncConnectionPool, config: Config) -> None:
         self._pool = pool
         self._config = config
+        self._configs: dict[UUID, Config] = {}
         self._process_lock = asyncio.Lock()
         self._session_locks: dict[UUID, asyncio.Lock] = {}
         self._tokens: dict[str, tuple[UUID, UUID]] = {}  # token -> (session, participant)
@@ -57,19 +64,32 @@ class SeatService:
     def session_lock(self, session_id: UUID) -> asyncio.Lock:
         return self._session_locks.setdefault(session_id, asyncio.Lock())
 
+    def config_for(self, session_id: UUID) -> Config:
+        # Runs from before a restart have no entry and are never active again.
+        return self._configs.get(session_id, self._config)
+
     def resolve(self, token: str) -> SeatInfo | None:
         entry = self._tokens.get(token)
         return SeatInfo(*entry) if entry else None
 
-    async def join(self, token: str | None) -> Seat:
+    async def join(self, token: str | None, code: str | None = None) -> Seat:
         if token is not None:
             seat = await self._reclaim(token)
             if seat is not None:
                 return seat
+        if code is None or not code.strip():
+            raise Rejected("code_required")
+        if not valid_code(code):
+            raise Rejected("room_not_found")  # before taking the lock or a connection
         async with self._process_lock:
-            session_id = await self._find_open_session()
+            async with self._pool.connection() as conn:
+                room = await get_open_room_by_code(conn, code)
+            if room is None:
+                raise Rejected("room_not_found")
+            session_id = await self._find_open_session(room["id"])
             if session_id is None:
-                session_id = await self._create_session()
+                await self._check_capacity(room["id"])
+                session_id = await self._create_session(room)
             seat, participant_id = await self._claim_seat(session_id)
             if self.listener:
                 self.listener.seat_claimed(session_id, participant_id)
@@ -144,34 +164,53 @@ class SeatService:
             self._tokens.pop(token, None)
             return None
 
-    async def _find_open_session(self) -> UUID | None:
+    async def _find_open_session(self, room_id: UUID) -> UUID | None:
         async with self._pool.connection() as conn:
             cur = await conn.execute(
                 """
                 SELECT s.id FROM sessions s
-                 WHERE s.status = 'waiting'
+                 WHERE s.status = 'waiting' AND s.room_id = %s
                    AND EXISTS (SELECT 1 FROM participants p
                                 WHERE p.session_id = s.id
                                   AND p.role = 'human' AND p.claim_state = 'open')
                  ORDER BY s.created_at LIMIT 1
-                """
+                """,
+                (room_id,),
             )
             row = await cur.fetchone()
             return row["id"] if row else None
 
-    async def _create_session(self) -> UUID:
-        cfg = self._config
+    async def _check_capacity(self, room_id: UUID) -> None:
+        """One shared invite code must not be able to start runs without end."""
+        async with self._pool.connection() as conn:
+            cur = await conn.execute(
+                """
+                SELECT count(*) FILTER (WHERE room_id = %s) AS room, count(*) AS total
+                  FROM sessions WHERE status IN ('waiting', 'running')
+                """,
+                (room_id,),
+            )
+            row = await cur.fetchone()
+        if row["room"] >= MAX_ACTIVE_RUNS_PER_ROOM or row["total"] >= MAX_ACTIVE_RUNS:
+            raise Rejected("room_busy")
+
+    async def _create_session(self, room: dict) -> UUID:
+        cfg = replace(
+            self._config, humans=room["humans"], ai=room["ai"],
+            chat_seconds=room["chat_seconds"], vote_seconds=room["vote_seconds"],
+            bot=BotSettings.from_dict(room.get("bot_settings") or {}),
+        )
         roles = ["human"] * cfg.humans + ["ai"] * cfg.ai
         random.SystemRandom().shuffle(roles)
         session_id = uuid4()
-        async with self._pool.connection() as conn, conn.transaction():
+        async with self.session_lock(session_id), self._pool.connection() as conn, conn.transaction():
             await conn.execute(
                 """
-                INSERT INTO sessions (id, config, phase, phase_seq, phase_started_at,
+                INSERT INTO sessions (id, room_id, config, phase, phase_seq, phase_started_at,
                                       status, created_at)
-                VALUES (%s, %s, 'waiting', 0, clock_timestamp(), 'waiting', clock_timestamp())
+                VALUES (%s, %s, %s, 'waiting', 0, clock_timestamp(), 'waiting', clock_timestamp())
                 """,
-                (session_id, Jsonb(cfg.snapshot())),
+                (session_id, room["id"], Jsonb(cfg.snapshot())),
             )
             for slot, role in enumerate(roles, start=1):
                 await conn.execute(
@@ -182,6 +221,7 @@ class SeatService:
                     (uuid4(), session_id, slot, role, "open" if role == "human" else "claimed"),
                 )
             await append_event(conn, session_id, "phase_change", payload={"phase": "waiting"})
+        self._configs[session_id] = cfg
         return session_id
 
     async def _claim_seat(self, session_id: UUID) -> tuple[Seat, UUID]:

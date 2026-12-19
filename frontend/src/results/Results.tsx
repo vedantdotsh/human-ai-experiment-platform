@@ -3,9 +3,14 @@ import { useCountUp } from "../ui/motion";
 import { IdentityPill, PlayerChip } from "../ui/PlayerChip";
 import { ResultsChart } from "../voting/Totals";
 
-type Props = { ownLabel: string; results: ResultsData | null; vote1Totals: Totals | null };
+type Props = {
+  ownLabel: string;
+  players: string[];
+  results: ResultsData | null;
+  vote1Totals: Totals | null;
+};
 
-export function Results({ ownLabel, results, vote1Totals }: Props) {
+export function Results({ ownLabel, players, results, vote1Totals }: Props) {
   return (
     <section className="results-stage">
       <div className="results-head">
@@ -15,7 +20,7 @@ export function Results({ ownLabel, results, vote1Totals }: Props) {
       {results ? (
         <>
           <Podium winner={results.winner} votes={results.totals[results.winner] ?? 0} />
-          <ResultsChart round1={vote1Totals} round2={results.totals} />
+          <ResultsChart round1={vote1Totals} round2={results.totals} players={players} />
         </>
       ) : (
         <p className="joining-note">The experiment has ended.</p>

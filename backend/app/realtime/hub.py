@@ -4,6 +4,9 @@ from uuid import UUID
 from fastapi import WebSocket
 
 
+QUEUE_LIMIT = 512
+
+
 class Connection:
     """One browser socket. Outgoing messages go through a queue drained by a
     writer task, so state changes can enqueue while holding a lock without ever
@@ -11,14 +14,28 @@ class Connection:
 
     def __init__(self, ws: WebSocket) -> None:
         self.ws = ws
-        self._queue: asyncio.Queue[tuple[str, object]] = asyncio.Queue()
+        # Bounded: a browser that stops reading is dropped instead of filling memory.
+        self._queue: asyncio.Queue[tuple[str, object]] = asyncio.Queue(maxsize=QUEUE_LIMIT)
         self._writer = asyncio.create_task(self._drain())
 
     def enqueue(self, message: dict) -> None:
-        self._queue.put_nowait(("send", message))
+        self._put(("send", message))
 
     def close(self, code: int) -> None:
-        self._queue.put_nowait(("close", code))
+        self._put(("close", code))
+
+    def _put(self, item: tuple[str, object]) -> None:
+        try:
+            self._queue.put_nowait(item)
+        except asyncio.QueueFull:
+            self._writer.cancel()
+            self._closing = asyncio.create_task(self._abort())
+
+    async def _abort(self) -> None:
+        try:
+            await self.ws.close(code=1013)
+        except Exception:
+            pass  # already gone
 
     async def _drain(self) -> None:
         try:
@@ -55,8 +72,16 @@ class Hub:
         conns.discard(conn)
         if not conns:
             del self._conns[session_id][participant_id]
+            if not self._conns[session_id]:
+                del self._conns[session_id]
             return True, True
         return True, False
+
+    def sockets(self, session_id: UUID, participant_id: UUID) -> int:
+        return len(self._conns.get(session_id, {}).get(participant_id, ()))
+
+    def total(self) -> int:
+        return sum(len(c) for by_seat in self._conns.values() for c in by_seat.values())
 
     def connected(self, session_id: UUID) -> set[UUID]:
         return set(self._conns.get(session_id, {}))

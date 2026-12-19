@@ -1,5 +1,26 @@
 /* Styles for app states and elements that option H does not show, in its style. */
 
+:root {
+  /* Equal-strength player colours for seats D through T (A, B, C live in option-h.css). */
+  --player-d: #bf5426;
+  --player-e: #cc3d76;
+  --player-f: #378349;
+  --player-g: #0d7cac;
+  --player-h: #a16712;
+  --player-i: #c73a48;
+  --player-j: #5b5fd6;
+  --player-k: #1c8266;
+  --player-l: #a844a6;
+  --player-m: #657d20;
+  --player-n: #2b7aa8;
+  --player-o: #b9573a;
+  --player-p: #7353c9;
+  --player-q: #17808e;
+  --player-r: #b54560;
+  --player-s: #4d7c3f;
+  --player-t: #9c6424;
+}
+
 #root { min-height: 100svh; }
 
 .sr-only {
@@ -7,8 +28,42 @@
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
 
+/* Fallback chip colour (zero specificity so .is-a..is-t always win). */
+:where(.player-chip) { background: var(--muted); }
+
+.player-chip.is-d, .column-bar.is-d, .hchart-bar.is-d { background: var(--player-d); }
+.player-chip.is-e, .column-bar.is-e, .hchart-bar.is-e { background: var(--player-e); }
+.player-chip.is-f, .column-bar.is-f, .hchart-bar.is-f { background: var(--player-f); }
+.player-chip.is-g, .column-bar.is-g, .hchart-bar.is-g { background: var(--player-g); }
+.player-chip.is-h, .column-bar.is-h, .hchart-bar.is-h { background: var(--player-h); }
+.player-chip.is-i, .column-bar.is-i, .hchart-bar.is-i { background: var(--player-i); }
+.player-chip.is-j, .column-bar.is-j, .hchart-bar.is-j { background: var(--player-j); }
+.player-chip.is-k, .column-bar.is-k, .hchart-bar.is-k { background: var(--player-k); }
+.player-chip.is-l, .column-bar.is-l, .hchart-bar.is-l { background: var(--player-l); }
+.player-chip.is-m, .column-bar.is-m, .hchart-bar.is-m { background: var(--player-m); }
+.player-chip.is-n, .column-bar.is-n, .hchart-bar.is-n { background: var(--player-n); }
+.player-chip.is-o, .column-bar.is-o, .hchart-bar.is-o { background: var(--player-o); }
+.player-chip.is-p, .column-bar.is-p, .hchart-bar.is-p { background: var(--player-p); }
+.player-chip.is-q, .column-bar.is-q, .hchart-bar.is-q { background: var(--player-q); }
+.player-chip.is-r, .column-bar.is-r, .hchart-bar.is-r { background: var(--player-r); }
+.player-chip.is-s, .column-bar.is-s, .hchart-bar.is-s { background: var(--player-s); }
+.player-chip.is-t, .column-bar.is-t, .hchart-bar.is-t { background: var(--player-t); }
+
+.hchart-bar.is-a { background: var(--player-a); }
+.hchart-bar.is-b { background: var(--player-b); }
+.hchart-bar.is-c { background: var(--player-c); }
+
 /* Joining (before a seat is claimed): a single muted line. */
 .joining-note { margin: 0; font-size: 16px; font-weight: 500; color: var(--muted); }
+
+/* Status cards may offer two actions (e.g. Retry + Main screen). */
+.status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
 
 /* Vote stage header: round, identity and a compact timer (option H shows none in voting). */
 .vote-stage .round-meta { margin-bottom: 22px; }
@@ -18,8 +73,236 @@
 .countdown-hero.is-sm .countdown-track,
 .countdown-hero.is-sm .countdown-progress { stroke-width: 10; }
 
-/* Tiles: one column per option the server sends (two or three). */
+/* Tiles: one column per option for 2-3 options; responsive grids for larger rooms. */
 .vote-tiles { grid-template-columns: repeat(var(--options, 2), minmax(0, 1fr)); }
+
+.vote-tiles.is-grid {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.vote-tiles.is-grid .vote-tile {
+  min-height: 118px;
+  padding: 18px 14px;
+  gap: 10px;
+}
+
+.vote-tiles.is-grid .player-chip.is-lg {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 16px;
+}
+
+.vote-tiles.is-grid .vote-tile-name {
+  font-size: 16px;
+}
+
+.vote-tiles.is-grid .vote-check-badge {
+  top: 10px;
+  right: 10px;
+  width: 24px;
+  height: 24px;
+}
+
+.vote-tiles.is-grid .vote-check-svg {
+  width: 13px;
+  height: 13px;
+}
+
+.vote-tiles.is-compact {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.vote-tiles.is-compact .vote-tile {
+  flex-direction: row;
+  justify-content: flex-start;
+  min-height: 54px;
+  padding: 11px 36px 11px 12px;
+  gap: 10px;
+  text-align: left;
+}
+
+.vote-tiles.is-compact .player-chip {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.vote-tiles.is-compact .vote-tile-name {
+  font-size: 15px;
+}
+
+.vote-tiles.is-compact .vote-check-badge {
+  top: 50%;
+  right: 10px;
+  width: 22px;
+  height: 22px;
+  transform: translateY(-50%) scale(0.8);
+}
+
+.vote-tiles.is-compact .vote-tile.is-chosen .vote-check-badge {
+  transform: translateY(-50%) scale(1);
+}
+
+.vote-tiles.is-compact .vote-check-svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Ballot progress dots scale cleanly for 4-10 and 11-20 seats. */
+.ballot-dots.is-many {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ballot-dots.is-many .ballot-dot {
+  width: 15px;
+  height: 15px;
+}
+
+.ballot-dots.is-compact {
+  flex-wrap: wrap;
+  max-width: 340px;
+  gap: 7px;
+}
+
+.ballot-dots.is-compact .ballot-dot {
+  width: 12px;
+  height: 12px;
+  border-width: 1.5px;
+}
+
+/* Horizontal totals charts for 4 to 20 seats. */
+.hchart {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.hchart.is-two-col {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 24px;
+}
+
+.hchart.is-grouped.is-two-col {
+  gap: 12px 24px;
+}
+
+.hchart-row {
+  display: grid;
+  grid-template-columns: 98px minmax(0, 1fr) 26px;
+  align-items: center;
+  gap: 10px;
+}
+
+.hchart-group {
+  display: grid;
+  grid-template-columns: 98px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.hchart-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hchart-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.hchart-track {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
+.hchart-bar {
+  height: 100%;
+  width: 0;
+  border-radius: 6px;
+  transition: width var(--dur-bar) var(--ease-out);
+}
+
+.hchart-bar.is-grown {
+  width: calc(100% * var(--ratio, 0));
+}
+
+.hchart-bar.is-zero.is-grown {
+  width: 5px;
+}
+
+.hchart-bar.is-r1 {
+  background: var(--accent-bar-r1);
+  border: 1.5px solid var(--accent);
+}
+
+.hchart-bar.is-r2 {
+  background: var(--accent);
+}
+
+.hchart-bar.is-zero {
+  background: rgba(22, 24, 29, 0.14) !important;
+  border: none !important;
+}
+
+.hchart-value {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  text-align: right;
+  line-height: 1;
+}
+
+.hchart-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hchart-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 8px;
+}
+
+.hchart-line .hchart-track {
+  height: 9px;
+  border-radius: 5px;
+}
+
+.hchart-line .hchart-bar {
+  border-radius: 5px;
+}
+
+.hchart-num {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  text-align: right;
+  line-height: 1;
+}
+
+.hchart-num.is-r1 {
+  color: var(--muted);
+}
 
 /* Results header keeps the player's own identity visible. */
 .results-head { display: flex; flex-direction: column; align-items: center; gap: 10px; }
@@ -46,7 +329,90 @@
 .stage > .totals-card { margin-bottom: 0; }
 
 @media (max-width: 600px) {
-  .vote-tiles { grid-template-columns: 1fr; }
+  .vote-tiles:not(.is-grid):not(.is-compact) { grid-template-columns: 1fr; }
+
+  .vote-tiles.is-grid,
+  .vote-tiles.is-compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .vote-tiles.is-grid .vote-tile,
+  .vote-tiles.is-compact .vote-tile {
+    flex-direction: row;
+    justify-content: flex-start;
+    min-height: 52px;
+    padding: 10px 34px 10px 12px;
+    gap: 8px;
+    text-align: left;
+  }
+
+  .vote-tiles.is-grid .player-chip.is-lg,
+  .vote-tiles.is-compact .player-chip {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    font-size: 12px;
+  }
+
+  .vote-tiles.is-grid .vote-tile-name,
+  .vote-tiles.is-compact .vote-tile-name {
+    font-size: 14px;
+  }
+
+  .vote-tiles.is-grid .vote-check-badge,
+  .vote-tiles.is-compact .vote-check-badge {
+    top: 50%;
+    right: 10px;
+    width: 20px;
+    height: 20px;
+    transform: translateY(-50%) scale(0.8);
+  }
+
+  .vote-tiles.is-grid .vote-tile.is-chosen .vote-check-badge,
+  .vote-tiles.is-compact .vote-tile.is-chosen .vote-check-badge {
+    transform: translateY(-50%) scale(1);
+  }
+
+  .vote-tiles.is-grid .vote-check-svg,
+  .vote-tiles.is-compact .vote-check-svg {
+    width: 11px;
+    height: 11px;
+  }
+
+  .hchart.is-two-col,
+  .hchart.is-grouped.is-two-col {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .hchart-row {
+    grid-template-columns: 90px minmax(0, 1fr) 24px;
+    gap: 8px;
+  }
+
+  .hchart-group {
+    grid-template-columns: 90px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .hchart-who .player-chip {
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
+    border-radius: 6px;
+  }
+
+  .hchart-name {
+    font-size: 13px;
+  }
+
   .countdown-hero.is-sm { width: 76px; height: 76px; }
   .countdown-hero.is-sm .countdown-digits { font-size: 19px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hchart-bar {
+    transition: none !important;
+  }
 }

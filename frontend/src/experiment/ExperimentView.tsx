@@ -17,11 +17,14 @@ type Props = {
 export function ExperimentView({ state, onSend, onVote }: Props) {
   const { session, clockOffset, notice } = state;
   const ownLabel = session.ownLabel ?? "";
+  const seats =
+    session.players.length ||
+    session.voteOptions.length + (session.voteOptions.includes(ownLabel) ? 0 : 1);
   const length = session.phaseLength ?? recallPhaseLength(session.phaseSeq);
   const timer = (size?: "sm") =>
     session.deadline !== null && (
       <Countdown
-        key={session.phaseSeq}
+        key={`${session.phaseSeq}-${session.deadline}`}
         deadline={session.deadline}
         offset={clockOffset}
         length={length}
@@ -41,13 +44,15 @@ export function ExperimentView({ state, onSend, onVote }: Props) {
   return (
     <>
       <StepPills phaseSeq={session.phaseSeq} />
-      {/* Keyed by phase so each new phase enters with option H's stage animation. */}
-      <div className="stage stage-enter" key={session.phaseSeq}>
+      {/* Keyed by phase + restart so each new phase or admin restart enters cleanly. */}
+      <div className="stage stage-enter" key={`${session.phaseSeq}-${session.restartCount}`}>
         {session.phase === "discussion" && (
           <>
             {roundMeta}
             {timer()}
-            {session.vote1Totals && <RoundOneTotals totals={session.vote1Totals} />}
+            {session.vote1Totals && (
+              <RoundOneTotals totals={session.vote1Totals} players={session.players} />
+            )}
           </>
         )}
         {session.phase === "voting" && (
@@ -55,17 +60,25 @@ export function ExperimentView({ state, onSend, onVote }: Props) {
             <VotePanel
               header={roundMeta}
               options={session.voteOptions}
+              seats={seats}
               ownLabel={ownLabel}
               ownVote={session.ownVote}
               ballotsCast={session.ballotsCast}
               notice={notice}
               onVote={onVote}
             />
-            {session.vote1Totals && <RoundOneTotals totals={session.vote1Totals} />}
+            {session.vote1Totals && (
+              <RoundOneTotals totals={session.vote1Totals} players={session.players} />
+            )}
           </>
         )}
         {session.phase === "results" && (
-          <Results ownLabel={ownLabel} results={session.results} vote1Totals={session.vote1Totals} />
+          <Results
+            ownLabel={ownLabel}
+            players={session.players}
+            results={session.results}
+            vote1Totals={session.vote1Totals}
+          />
         )}
         <Chat
           messages={session.messages}

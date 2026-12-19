@@ -1,10 +1,12 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
-# Internal only: the backend port is unpublished and the frontend proxy forwards
-# /api alone, so this is reachable only from inside the Compose network.
-router = APIRouter()
+from app.admin.auth import require_admin
+
+# The proxies never forward /internal. It still needs the admin token, because the
+# raw log shows which seats are bots.
+router = APIRouter(dependencies=[Depends(require_admin)])
 
 
 @router.get("/internal/sessions/{session_id}/events")

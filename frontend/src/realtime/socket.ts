@@ -1,3 +1,5 @@
+import { appPath } from "../urls.ts";
+
 export type ServerMessage =
   | {
       type: "session.snapshot";
@@ -7,6 +9,8 @@ export type ServerMessage =
       server_time: number;
       deadline: number | null;
       own_label: string | null;
+      /** Every seat label in slot order; null until the run starts. */
+      players: string[] | null;
       messages: ChatMessage[];
       /** The players this viewer may vote for; null until the run starts. */
       vote_options: string[] | null;
@@ -22,6 +26,7 @@ export type ServerMessage =
       phase_seq: number;
       server_time: number;
       deadline: number | null;
+      restart?: boolean;
     }
   | ({ type: "message.created" } & ChatMessage)
   | { type: "vote.recorded"; round: number; target: string }
@@ -63,7 +68,7 @@ export function openSocket(
 
   const connect = () => {
     const scheme = location.protocol === "https:" ? "wss" : "ws";
-    ws = new WebSocket(`${scheme}://${location.host}/api/ws?token=${encodeURIComponent(token)}`);
+    ws = new WebSocket(`${scheme}://${location.host}${appPath(`/api/ws?token=${encodeURIComponent(token)}`)}`);
     ws.onmessage = (event) => {
       if (!stopped) handlers.onMessage(JSON.parse(event.data as string) as ServerMessage);
     };

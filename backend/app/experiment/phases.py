@@ -1,6 +1,6 @@
 from app.session.config import Config
 
-LABELS = {1: "Player A", 2: "Player B", 3: "Player C"}
+LABELS = {slot: f"Player {chr(64 + slot)}" for slot in range(1, 21)}
 SLOT_BY_LABEL = {label: slot for slot, label in LABELS.items()}
 
 # phase_seq 0 is the waiting room; the run then steps through these in order,

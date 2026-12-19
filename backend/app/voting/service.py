@@ -8,28 +8,25 @@ from psycopg_pool import AsyncConnectionPool
 from app.event_log.store import append_event
 from app.experiment.errors import Rejected
 from app.experiment.phases import LABELS, SLOT_BY_LABEL, phase_at
-from app.experiment.winner import SLOTS
 from app.realtime.hub import Hub
 from app.session.service import SeatService
-
-SEATS_PER_RUN = 3
 
 
 async def ballot_totals(conn: AsyncConnection, session_id: UUID, round_number: int) -> dict[int, int]:
     """Votes received per slot in a round. The log is the source of truth."""
     cur = await conn.execute(
         """
-        SELECT (payload->>'target_slot')::int AS slot, count(*) AS n
-          FROM experiment_events
-         WHERE session_id = %s AND event_type = 'vote' AND (payload->>'round')::int = %s
-         GROUP BY 1
+        SELECT p.slot, count(e.seq) AS n
+          FROM participants p LEFT JOIN experiment_events e
+            ON e.session_id = p.session_id AND e.event_type = 'vote'
+           AND (e.payload->>'round')::int = %s
+           AND (e.payload->>'target_slot')::int = p.slot
+         WHERE p.session_id = %s
+         GROUP BY p.slot ORDER BY p.slot
         """,
-        (session_id, round_number),
+        (round_number, session_id),
     )
-    totals = {slot: 0 for slot in SLOTS}
-    for row in await cur.fetchall():
-        totals[row["slot"]] = row["n"]
-    return totals
+    return {row["slot"]: row["n"] for row in await cur.fetchall()}
 
 
 async def ballot_count(conn: AsyncConnection, session_id: UUID, round_number: int) -> int:
@@ -59,7 +56,7 @@ async def own_ballot(
 
 
 def labelled(totals: dict[int, int]) -> dict[str, int]:
-    return {LABELS[slot]: totals[slot] for slot in SLOTS}
+    return {LABELS[slot]: totals[slot] for slot in sorted(totals)}
 
 
 class VoteService:
@@ -72,13 +69,11 @@ class VoteService:
         seats: SeatService,
         hub: Hub,
         on_all_voted: Callable[[UUID], None],
-        allow_self_vote: bool,
     ) -> None:
         self._pool = pool
         self._seats = seats
         self._hub = hub
         self._on_all_voted = on_all_voted
-        self._allow_self_vote = allow_self_vote
 
     async def submit(
         self,
@@ -93,6 +88,10 @@ class VoteService:
         if target_slot is None:
             raise Rejected("invalid_vote")
         async with self._seats.session_lock(session_id):
+            config = self._seats.config_for(session_id)
+            seat_count = config.humans + config.ai
+            if target_slot > seat_count:
+                raise Rejected("invalid_vote")
             async with self._pool.connection() as conn, conn.transaction():
                 cur = await conn.execute(
                     """
@@ -111,7 +110,7 @@ class VoteService:
                     raise Rejected("stale_phase")
                 if now_ms >= row["phase_deadline"].timestamp() * 1000:
                     raise Rejected("too_late")
-                if not self._allow_self_vote and target_slot == row["slot"]:
+                if not config.allow_self_vote and target_slot == row["slot"]:
                     raise Rejected("self_vote_not_allowed")
                 _, round_number = phase_at(row["phase_seq"])
                 if await own_ballot(conn, session_id, participant_id, round_number) is not None:
@@ -136,5 +135,5 @@ class VoteService:
                 session_id,
                 {"type": "vote.progress", "round": round_number, "ballots_cast": cast},
             )
-            if cast >= SEATS_PER_RUN:
+            if cast >= seat_count:
                 self._on_all_voted(session_id)

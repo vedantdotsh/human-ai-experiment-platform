@@ -26,8 +26,11 @@ export function Countdown({ deadline, offset, length, size }: Props) {
     return () => clearInterval(id);
   }, []);
   const remainingMs = Math.max(0, deadline - (now + offset));
-  const fallback = useRef(remainingMs);
-  const total = length ?? fallback.current;
+  const fallback = useRef({ deadline, remaining: remainingMs });
+  if (fallback.current.deadline !== deadline) {
+    fallback.current = { deadline, remaining: remainingMs };
+  }
+  const total = length ?? fallback.current.remaining;
   const ratio = total > 0 ? Math.min(1, remainingMs / total) : 0;
   const seconds = Math.ceil(remainingMs / 1000);
   const amber = seconds > 0 && seconds <= 10;

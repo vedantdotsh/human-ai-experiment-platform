@@ -38,6 +38,26 @@ class DecisionMakerTests(unittest.TestCase):
     def _must_not_be_called(candidates):
         raise AssertionError(f"random pick should not be needed, got {candidates}")
 
+    def test_twenty_seat_run_can_choose_last_player(self):
+        winner = decide_winner({}, {20: 2, 4: 1}, self._must_not_be_called, slots=range(1, 21))
+        self.assertEqual(winner, (20, "vote2"))
+
+    def test_larger_run_tie_uses_only_round_two_leaders(self):
+        winner = decide_winner(
+            {1: 10, 4: 2, 5: 1}, {4: 2, 5: 2}, self._must_not_be_called, slots=range(1, 6)
+        )
+        self.assertEqual(winner, (4, "vote1"))
+
+    def test_abstentions_include_every_seat_in_random_tie(self):
+        offered = []
+
+        def choose(candidates):
+            offered.extend(candidates)
+            return candidates[-1]
+
+        self.assertEqual(decide_winner({}, {}, choose, slots=range(1, 21)), (20, "random"))
+        self.assertEqual(offered, list(range(1, 21)))
+
 
 if __name__ == "__main__":
     unittest.main()

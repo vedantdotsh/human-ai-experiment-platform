@@ -36,12 +36,90 @@ frontend on `127.0.0.1:5173`. The backend and database stay on the Compose netwo
 The AI players use scripted lines without any extra setup. To use a language model,
 see [AI players and the API key](#ai-players-and-the-api-key).
 
+## Deploying
+
+Production uses a built frontend and an unprivileged nginx container at
+`/humanaiexperiment/`. From Bash or Git Bash, copy `.env.prod.example` to
+`.env.prod` and fill in the two required passwords. Use a long random URL-safe
+database password (letters, digits, `-`, `_`), since it also appears in the
+database connection URL. Keep the env file private and out of version control.
+
+```bash
+cp .env.prod.example .env.prod
+# Edit .env.prod before building or starting.
+docker compose -p haeprod --env-file .env.prod -f compose.prod.yaml build
+docker compose -p haeprod --env-file .env.prod -f compose.prod.yaml up -d --wait
+```
+
+Only nginx is published, at `127.0.0.1:8089` (`WEB_PORT` can change the port).
+This also works with rootless Docker: nginx listens on unprivileged port 8080
+inside its container. The Cloudflare Worker must preserve the prefix, query
+string and WebSocket upgrades, and reach that loopback port through a tunnel or
+an origin proxy on the server. A remote Worker cannot connect directly to server
+loopback. Serve the public origin over HTTPS at
+<https://madebyved.com/humanaiexperiment/>. `/internal` and paths outside the app
+return 404; `/healthz` is the plain container health endpoint. Keep the backend
+at one process. Its login lockout is process-wide and does not use client IPs,
+so forwarded-header trust is disabled in Uvicorn.
+
+Update the checkout, then rebuild and recreate services with:
+
+```bash
+docker compose -p haeprod --env-file .env.prod -f compose.prod.yaml up --build -d --wait
+```
+
+Back up the database before updates (Bash/Git Bash preserves this binary dump):
+
+```bash
+docker compose -p haeprod --env-file .env.prod -f compose.prod.yaml exec -T db pg_dump -U experiment -d experiment -Fc > experiment.dump
+```
+
+The named database volume survives container recreation; `down -v` deletes it.
+Backend restarts end unfinished runs. The application disables the admin area
+when `ADMIN_PASSWORD` is empty; production Compose deliberately fails fast on an
+empty admin or database password. With no `MISTRAL_API_KEY`, bots use scripted
+replies. The admin area has a model choice per room: the list comes from `ai_models` in
+`config.yml`, and a model is usable once its provider key (`MISTRAL_API_KEY`,
+`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` or `OPENROUTER_API_KEY`) is set. Only Mistral has been
+tested. Keys, extra model names and the default model can also be saved in the admin area
+under Settings; they are stored in the `app_settings` table, are never sent back to the
+browser, and take priority over the environment variables. Frontend URLs use Vite's build-time `VITE_BASE_PATH` (default `/`);
+production builds set it to `/humanaiexperiment/` and use the same path in nginx.
+Local development still uses `compose.yaml` at <http://localhost:5173>.
+
+## Rooms and admin
+
+This branch (`admin-rooms`) adds rooms on top of the submitted version. The main
+screen asks for an invite code or leads to the admin area.
+
+Set an admin password in the git-ignored `.env` next to `compose.yaml`, then start
+the app. With no password set, the admin area is switched off.
+
+```bash
+cp .env.example .env        # then set ADMIN_PASSWORD=...
+docker compose up --build -d --wait
+```
+
+Open <http://localhost:5173>, choose Admin and sign in. From there you can:
+
+- Create a room with a name, 1 to 10 people, 0 to 10 AI players (at least 3 seats in
+  total) and the chat and vote seconds. Each room gets its own invite code and link.
+- Watch a run live: phase, countdown, who is connected, the chat, every ballot.
+- End the current phase at once, or restart the current round. A restart goes back
+  to that round's discussion and voids its ballots; earlier chat stays visible.
+- Read the history of every run in a room, and close a room so its code stops working.
+
+A code only ever joins runs of its own room, and a room can be played many times:
+each time its human seats fill, a new run starts. Only the admin routes return
+roles, and only with the password; players still never learn who is an AI.
+
 ## Try a run
 
-Open a fresh tab for each human seat in the current condition. Don't duplicate a
-tab: that copies its seat token from session storage and gives you the same seat.
+Create a room in the admin area and open its invite link in a fresh tab for each
+human seat. Don't duplicate a tab: that copies its seat token from session storage
+and gives you the same seat.
 
-1. Each tab claims a random open human seat in the next waiting run. The room says
+1. Each tab claims a random open human seat in the room's next waiting run. The room says
    "Waiting for other participants" no matter who has arrived.
 2. Once all human seats are taken and connected, the server waits a random amount
    of time (`start_delay_*_seconds`) and starts the run. Each player then sees their
@@ -66,8 +144,11 @@ seat. The server keeps advancing phases even if all tabs are closed.
 
 ## Conditions and how to switch
 
-Set `humans` and `ai` in [`config.yml`](config.yml) to choose a condition. The
-default is 2 humans and 1 AI.
+Each room carries its own condition, so you no longer edit a file to switch: create
+one room per condition. `humans`, `ai` and the two timings in
+[`config.yml`](config.yml) are now only the values the new-room form starts with;
+the other settings there (start delay, waiting grace, self-vote rule, AI model)
+still apply to every room. The three conditions of the original task are:
 
 | Condition | `humans` | `ai` | Tabs to open |
 | --- | ---: | ---: | ---: |
@@ -160,15 +241,36 @@ reveal roles and when people join or disconnect. The frontend returns 404 for
 
 ## Tests
 
-I wrote three automated tests for the Decision Maker rules. They check a clear round
-2 winner and both tiebreaks: round 1 votes and a controlled random pick.
+Run the backend unit tests in Compose, or run the same Python command from
+`backend/` with `requirements.txt` installed. These cover the winner and both
+tiebreaks, phase controls, bot behavior, room configuration and CSV exports.
 
 ```bash
 docker compose exec -T backend python -m unittest discover -s tests -v
 ```
 
-I checked the rest by hand and kept the evidence for each build step in
-[`reviews/`](reviews/).
+From `frontend/` with Node 24, check URL handling, the admin API and participant
+state after reconnecting:
+
+```bash
+node --test src/urls.test.mjs src/admin/api.test.mjs src/experiment/reducer.test.mjs
+```
+
+For an optional integration check, run this from `backend/` as a non-root user
+with the PostgreSQL server tools (`initdb`, `pg_ctl`) on `PATH`:
+
+```bash
+python -m tests.smoke_reconnect
+```
+
+The check starts its own temporary, password-protected PostgreSQL cluster on
+loopback. It ignores the application's database URL and does not use a model key.
+Three simulated participants connect over in-process WebSockets. One leaves after
+voting, returns to the same seat and tries to vote again. The test checks the
+restored chat, deadline, rejection of the duplicate ballot, both rounds' totals
+and the 18 ordered events against both CSV exports. It stops the cluster on exit.
+This checks the API, not a browser or a deployed proxy. Earlier manual checks
+are in [`reviews/`](reviews/).
 
 ## Restarts
 

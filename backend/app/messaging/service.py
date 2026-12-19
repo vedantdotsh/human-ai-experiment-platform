@@ -19,6 +19,8 @@ class MessageService:
         self._pool = pool
         self._seats = seats
         self._hub = hub
+        # Called with (session, phase_seq, text) after a participant's own message is sent out.
+        self.listener = None
 
     async def submit(
         self,
@@ -30,8 +32,12 @@ class MessageService:
         meta: dict | None = None,
     ) -> None:
         text = text.strip()
-        if not text or len(text) > MAX_MESSAGE_LENGTH:
+        if not text or len(text) > MAX_MESSAGE_LENGTH or "\x00" in text:
             raise Rejected("invalid_message")
+        try:
+            text.encode("utf-8")
+        except UnicodeEncodeError:  # half of a surrogate pair cannot be stored
+            raise Rejected("invalid_message") from None
         async with self._seats.session_lock(session_id):
             async with self._pool.connection() as conn, conn.transaction():
                 cur = await conn.execute(
@@ -80,3 +86,5 @@ class MessageService:
                     "ts": int(ts.timestamp() * 1000),
                 },
             )
+        if meta is None and self.listener is not None:
+            self.listener(session_id, row["phase_seq"], text)
